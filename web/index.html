@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>CTAN Font Unicode Coverage</title>
+  <script src="https://cdn.plot.ly/plotly-2.35.2.min.js"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;600&display=swap');
+    :root {
+      --bg: #0f172a;
+      --panel: #111827;
+      --text: #e5e7eb;
+      --muted: #94a3b8;
+      --accent: #22d3ee;
+    }
+    body {
+      margin: 0;
+      font-family: "Inter", system-ui, -apple-system, sans-serif;
+      background: radial-gradient(circle at 10% 20%, #0b1120 0, #0f172a 40%, #0f172a 100%);
+      color: var(--text);
+    }
+    header {
+      padding: 18px 22px;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 14px;
+      align-items: center;
+      background: linear-gradient(120deg, #0f172a, #111827);
+      box-shadow: 0 10px 30px rgba(0,0,0,0.3);
+    }
+    h1 { margin: 0; font-size: 20px; letter-spacing: 0.5px; }
+    .controls {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items: center;
+    }
+    label {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 10px;
+      background: rgba(255,255,255,0.04);
+      border: 1px solid rgba(255,255,255,0.08);
+      border-radius: 10px;
+    }
+    input {
+      background: transparent;
+      border: none;
+      color: var(--text);
+      outline: none;
+      min-width: 120px;
+    }
+    #status { color: var(--muted); font-size: 13px; margin-left: 4px; }
+    #chart { width: 100vw; height: calc(100vh - 80px); }
+    a { color: var(--accent); }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>CTAN Font Unicode Coverage</h1>
+    <div class="controls">
+      <label>Filter <input id="filter" placeholder="package or font"></label>
+      <label>Max fonts <input id="limit" type="number" min="1" value="200"></label>
+      <span id="status"></span>
+    </div>
+  </header>
+  <div id="chart"></div>
+
+  <script>
+    const filterEl = document.getElementById("filter");
+    const limitEl = document.getElementById("limit");
+    const statusEl = document.getElementById("status");
+    let rawFonts = [];
+
+    function buildTrace(font, idx) {
+      const xs = [];
+      const ys = [];
+      const text = [];
+      for (const [start, end] of font.ranges) {
+        xs.push(start, end, null);
+        ys.push(idx, idx, null);
+        text.push(`${font.label}<br>${font.style || ""}<br>${start.toString(16)}-${end.toString(16)}`, `${font.label}`, null);
+      }
+      return {
+        x: xs,
+        y: ys,
+        mode: "lines",
+        line: { width: 6 },
+        hoverinfo: "text",
+        text,
+        name: font.label,
+      };
+    }
+
+    function render() {
+      const q = filterEl.value.toLowerCase();
+      const lim = parseInt(limitEl.value, 10) || rawFonts.length;
+      const filtered = rawFonts.filter(f => f.label.toLowerCase().includes(q)).slice(0, lim);
+      const traces = filtered.map((f, i) => buildTrace(f, i));
+
+      const layout = {
+        paper_bgcolor: "transparent",
+        plot_bgcolor: "transparent",
+        xaxis: { title: "Unicode codepoint", zeroline: false, gridcolor: "#1f2937" },
+        yaxis: {
+          title: "Fonts",
+          tickvals: filtered.map((_, i) => i),
+          ticktext: filtered.map(f => f.label),
+          automargin: true,
+          gridcolor: "#1f2937",
+        },
+        hovermode: "closest",
+        margin: { l: 180, r: 20, t: 10, b: 50 },
+      };
+
+      const config = { responsive: true, scrollZoom: true, displaylogo: false, modeBarButtonsToRemove: ["toImage"] };
+      Plotly.react("chart", traces, layout, config);
+      statusEl.textContent = `Affiche ${filtered.length} / ${rawFonts.length} fonts`;
+    }
+
+    async function boot() {
+      const resp = await fetch("data.json");
+      rawFonts = (await resp.json()).fonts || [];
+      render();
+    }
+
+    filterEl.addEventListener("input", () => render());
+    limitEl.addEventListener("input", () => render());
+    boot().catch(err => {
+      statusEl.textContent = "Erreur de chargement des données";
+      console.error(err);
+    });
+  </script>
+</body>
+</html>
